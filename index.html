@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hospital Wayfinding</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    
+    <!-- Babel for JSX -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+    <style>
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+        body { overscroll-behavior-y: none; }
+        
+        @keyframes slideUp {
+            from { transform: translateY(100%); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .animate-slideUp { animation: slideUp 0.3s ease-out forwards; }
+        .animate-pulse-fast { animation: pulse 1s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+    </style>
+</head>
+<body class="bg-slate-900 h-screen w-screen overflow-hidden flex justify-center">
+
+    <div id="root" class="w-full h-full max-w-md bg-white shadow-2xl relative"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo, useRef } = React;
+
+        // --- ICONS ---
+        const IconWrapper = ({ children, className, onClick }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} onClick={onClick}>
+                {children}
+            </svg>
+        );
+
+        const MapIcon = (props) => <IconWrapper {...props}><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"></polygon><line x1="8" y1="2" x2="8" y2="18"></line><line x1="16" y1="6" x2="16" y2="22"></line></IconWrapper>;
+        const Search = (props) => <IconWrapper {...props}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></IconWrapper>;
+        const Navigation = (props) => <IconWrapper {...props}><polygon points="3 11 22 2 13 21 11 13 3 11"></polygon></IconWrapper>;
+        const Info = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></IconWrapper>;
+        const ChevronRight = (props) => <IconWrapper {...props}><polyline points="9 18 15 12 9 6"></polyline></IconWrapper>;
+        const Stethoscope = (props) => <IconWrapper {...props}><path d="M4.8 2.3A.3.3 0 1 0 5 2H4a2 2 0 0 0-2 2v5a6 6 0 0 0 6 6v0a6 6 0 0 0 6-6V4a2 2 0 0 0-2-2h-1a.2.2 0 1 0 .3.3"></path><path d="M8 15v6"></path><path d="M16 15v6"></path><path d="M12 21v2"></path></IconWrapper>;
+        const Pill = (props) => <IconWrapper {...props}><path d="M10.5 20.5l10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7z"></path><line x1="8.5" y1="8.5" x2="15.5" y2="15.5"></line></IconWrapper>;
+        const Coffee = (props) => <IconWrapper {...props}><path d="M18 8h1a4 4 0 0 1 0 8h-1"></path><path d="M2 8h16v9a4 4 0 0 1-4 4H6a4 4 0 0 1-4-4V8z"></path><line x1="6" y1="1" x2="6" y2="4"></line><line x1="10" y1="1" x2="10" y2="4"></line><line x1="14" y1="1" x2="14" y2="4"></line></IconWrapper>;
+        const Bed = (props) => <IconWrapper {...props}><path d="M2 4v16"></path><path d="M2 8h18a2 2 0 0 1 2 2v10"></path><path d="M2 17h20"></path><path d="M6 8v9"></path></IconWrapper>;
+        const Menu = (props) => <IconWrapper {...props}><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></IconWrapper>;
+        const XIcon = (props) => <IconWrapper {...props}><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></IconWrapper>;
+        const MapPin = (props) => <IconWrapper {...props}><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></IconWrapper>;
+        const Target = (props) => <IconWrapper {...props}><circle cx="12" cy="12" r="10"></circle><line x1="22" y1="12" x2="18" y2="12"></line><line x1="6" y1="12" x2="2" y2="12"></line><line x1="12" y1="6" x2="12" y2="2"></line><line x1="12" y1="22" x2="12" y2="18"></line></IconWrapper>;
+        const Footprints = (props) => <IconWrapper {...props}><path d="M4 16v-2.38C4 11.5 2.97 10.5 3 8c.03-2.72 1.49-6 4.5-6C9.37 2 11 3.8 11 8c0 1.25-.51 2.05-1 2.75"></path><path d="M20 20v-2.38c0-2.12 1.03-3.12 1-5.62-.03-2.72-1.49-6-4.5-6C14.63 6 13 7.8 13 12c0 1.25.51 2.05 1 2.75"></path></IconWrapper>;
+
+        // --- DATA STRUCTURE FOR CAMPUS ---
+
+        const BUILDINGS = [
+            { id: 'MAIN', name: 'Main Tower', short: 'Main', color: 'bg-blue-600' },
+            { id: 'EAST', name: 'East Wing', short: 'East', color: 'bg-rose-500' },
+            { id: 'NORTH', name: 'North Block', short: 'North', color: 'bg-emerald-600' }
+        ];
+        
+        const FLOORS = [
+            { id: 'MAIN_L0', name: 'L0: A&E', short: 'L0', buildingId: 'MAIN', level: 0 },
+            { id: 'MAIN_L1', name: 'L1: ICU', short: 'L1', buildingId: 'MAIN', level: 1 },
+            { id: 'MAIN_L2', name: 'L2: Wards', short: 'L2', buildingId: 'MAIN', level: 2 },
+            { id: 'EAST_L0', name: 'L0: Women', short: 'L0', buildingId: 'EAST', level: 0 },
+            { id: 'EAST_L1', name: 'L1: Birth', short: 'L1', buildingId: 'EAST', level: 1 },
+            { id: 'NORTH_L0', name: 'L0: Onco', short: 'L0', buildingId: 'NORTH', level: 0 },
+            { id: 'NORTH_L1', name: 'L1: Clinic', short: 'L1', buildingId: 'NORTH', level: 1 },
+        ];
+
+        const CATEGORIES = [
+            { id: 'emergency', name: 'A&E / Urgent', icon: Stethoscope, color: 'text-red-500', bg: 'bg-red-50' },
+            { id: 'ward', name: 'Inpatient Wards', icon: Bed, color: 'text-blue-500', bg: 'bg-blue-50' },
+            { id: 'clinic', name: 'Outpatient Clinics', icon: MapIcon, color: 'text-emerald-500', bg: 'bg-emerald-50' },
+            { id: 'amenity', name: 'Food & Retail', icon: Coffee, color: 'text-orange-500', bg: 'bg-orange-50' },
+        ];
+
+        const NODES = {
+            'MAIN_ENTRANCE': { x: 50, y: 95, floor: 'MAIN_L0', label: 'Main Entrance', type: 'exit' },
+            'MAIN_LOBBY': { x: 50, y: 80, floor: 'MAIN_L0', label: 'Atrium', type: 'hall' },
+            'MAIN_COSTA': { x: 30, y: 80, floor: 'MAIN_L0', label: 'Costa Coffee', type: 'poi', category: 'amenity' },
+            'MAIN_RECEPTION': { x: 50, y: 70, floor: 'MAIN_L0', label: 'Reception', type: 'poi' },
+            'MAIN_AE_WAIT': { x: 80, y: 70, floor: 'MAIN_L0', label: 'A&E Waiting', type: 'hall' },
+            'MAIN_AE': { x: 90, y: 70, floor: 'MAIN_L0', label: 'A&E (Emergency)', type: 'poi', category: 'emergency' },
+            'MAIN_HALL_SPINE': { x: 50, y: 50, floor: 'MAIN_L0', type: 'hall' },
+            'MAIN_FRACTURE': { x: 20, y: 50, floor: 'MAIN_L0', label: 'Fracture Clinic', type: 'poi', category: 'clinic' },
+            'MAIN_LIFTS': { x: 50, y: 40, floor: 'MAIN_L0', label: 'Main Lifts', type: 'transit' },
+            'MAIN_LINK_NORTH': { x: 50, y: 10, floor: 'MAIN_L0', label: 'Link to North Block', type: 'connector' },
+            'MAIN_LINK_EAST': { x: 90, y: 40, floor: 'MAIN_L0', label: 'Link to East Wing', type: 'connector' },
+            'MAIN_L1_LIFTS': { x: 50, y: 40, floor: 'MAIN_L1', label: 'Main Lifts', type: 'transit' },
+            'MAIN_L1_HALL': { x: 50, y: 50, floor: 'MAIN_L1', type: 'hall' },
+            'MAIN_ICU': { x: 20, y: 50, floor: 'MAIN_L1', label: 'ICU', type: 'poi', category: 'emergency' },
+            'MAIN_THEATRES': { x: 80, y: 50, floor: 'MAIN_L1', label: 'Operating Theatres', type: 'poi', category: 'ward' },
+            'MAIN_L2_LIFTS': { x: 50, y: 40, floor: 'MAIN_L2', label: 'Main Lifts', type: 'transit' },
+            'MAIN_L2_HALL': { x: 50, y: 60, floor: 'MAIN_L2', type: 'hall' },
+            'MAIN_WARD_A': { x: 20, y: 60, floor: 'MAIN_L2', label: 'Nightingale Ward', type: 'poi', category: 'ward' },
+            'MAIN_WARD_B': { x: 80, y: 60, floor: 'MAIN_L2', label: 'Churchill Ward', type: 'poi', category: 'ward' },
+            'MAIN_CHAPEL': { x: 50, y: 80, floor: 'MAIN_L2', label: 'Multi-faith Room', type: 'poi', category: 'amenity' },
+            'EAST_ENTRANCE': { x: 50, y: 90, floor: 'EAST_L0', label: 'East Entrance', type: 'exit' },
+            'EAST_LOBBY': { x: 50, y: 70, floor: 'EAST_L0', label: 'East Lobby', type: 'hall' },
+            'EAST_LINK_MAIN': { x: 10, y: 70, floor: 'EAST_L0', label: 'Link to Main', type: 'connector' },
+            'EAST_ANTENATAL': { x: 80, y: 70, floor: 'EAST_L0', label: 'Antenatal Clinic', type: 'poi', category: 'clinic' },
+            'EAST_PAEDS_OP': { x: 80, y: 40, floor: 'EAST_L0', label: 'Paeds Outpatients', type: 'poi', category: 'clinic' },
+            'EAST_LIFTS': { x: 50, y: 50, floor: 'EAST_L0', label: 'East Lifts', type: 'transit' },
+            'EAST_L1_LIFTS': { x: 50, y: 50, floor: 'EAST_L1', label: 'East Lifts', type: 'transit' },
+            'EAST_DELIVERY': { x: 80, y: 50, floor: 'EAST_L1', label: 'Delivery Suite', type: 'poi', category: 'ward' },
+            'EAST_SCBU': { x: 20, y: 50, floor: 'EAST_L1', label: 'SCBU', type: 'poi', category: 'ward' },
+            'NORTH_ENTRANCE': { x: 50, y: 10, floor: 'NORTH_L0', label: 'North Entrance', type: 'exit' },
+            'NORTH_LOBBY': { x: 50, y: 30, floor: 'NORTH_L0', label: 'North Lobby', type: 'hall' },
+            'NORTH_LINK_MAIN': { x: 50, y: 90, floor: 'NORTH_L0', label: 'Link to Main', type: 'connector' },
+            'NORTH_IMAGING': { x: 20, y: 50, floor: 'NORTH_L0', label: 'X-Ray / MRI', type: 'poi', category: 'clinic' },
+            'NORTH_ONCOLOGY': { x: 80, y: 50, floor: 'NORTH_L0', label: 'Oncology Day Unit', type: 'poi', category: 'clinic' },
+            'NORTH_LIFTS': { x: 50, y: 60, floor: 'NORTH_L0', label: 'North Lifts', type: 'transit' },
+            'NORTH_L1_LIFTS': { x: 50, y: 60, floor: 'NORTH_L1', label: 'North Lifts', type: 'transit' },
+            'NORTH_CLINIC_A': { x: 20, y: 40, floor: 'NORTH_L1', label: 'Eye Clinic', type: 'poi', category: 'clinic' },
+            'NORTH_CLINIC_B': { x: 80, y: 40, floor: 'NORTH_L1', label: 'ENT Clinic', type: 'poi', category: 'clinic' },
+        };
+
+        const EDGES = [
+            ['MAIN_ENTRANCE', 'MAIN_LOBBY'], ['MAIN_LOBBY', 'MAIN_RECEPTION'], ['MAIN_LOBBY', 'MAIN_COSTA'],
+            ['MAIN_LOBBY', 'MAIN_HALL_SPINE'], ['MAIN_HALL_SPINE', 'MAIN_AE_WAIT'], ['MAIN_AE_WAIT', 'MAIN_AE'],
+            ['MAIN_HALL_SPINE', 'MAIN_FRACTURE'], ['MAIN_HALL_SPINE', 'MAIN_LIFTS'],
+            ['MAIN_HALL_SPINE', 'MAIN_LINK_NORTH'], ['MAIN_HALL_SPINE', 'MAIN_LINK_EAST'],
+            ['MAIN_L1_LIFTS', 'MAIN_L1_HALL'], ['MAIN_L1_HALL', 'MAIN_ICU'], ['MAIN_L1_HALL', 'MAIN_THEATRES'],
+            ['MAIN_L2_LIFTS', 'MAIN_L2_HALL'], ['MAIN_L2_HALL', 'MAIN_WARD_A'], 
+            ['MAIN_L2_HALL', 'MAIN_WARD_B'], ['MAIN_L2_HALL', 'MAIN_CHAPEL'],
+            ['EAST_ENTRANCE', 'EAST_LOBBY'], ['EAST_LOBBY', 'EAST_LINK_MAIN'], ['EAST_LOBBY', 'EAST_LIFTS'],
+            ['EAST_LOBBY', 'EAST_ANTENATAL'], ['EAST_LIFTS', 'EAST_PAEDS_OP'],
+            ['EAST_L1_LIFTS', 'EAST_DELIVERY'], ['EAST_L1_LIFTS', 'EAST_SCBU'],
+            ['NORTH_ENTRANCE', 'NORTH_LOBBY'], ['NORTH_LOBBY', 'NORTH_LINK_MAIN'], ['NORTH_LOBBY', 'NORTH_LIFTS'],
+            ['NORTH_LOBBY', 'NORTH_IMAGING'], ['NORTH_LOBBY', 'NORTH_ONCOLOGY'],
+            ['NORTH_L1_LIFTS', 'NORTH_CLINIC_A'], ['NORTH_L1_LIFTS', 'NORTH_CLINIC_B'],
+        ];
+
+        const CAMPUS_CONNECTIONS = [
+            ['MAIN_LIFTS', 'MAIN_L1_LIFTS'], ['MAIN_L1_LIFTS', 'MAIN_L2_LIFTS'],
+            ['EAST_LIFTS', 'EAST_L1_LIFTS'], ['NORTH_LIFTS', 'NORTH_L1_LIFTS'],
+            ['MAIN_LINK_EAST', 'EAST_LINK_MAIN'], ['MAIN_LINK_NORTH', 'NORTH_LINK_MAIN'],
+        ];
+
+        // --- PATHFINDING ---
+        const findPath = (startId, endId) => {
+            if (!startId || !endId) return null;
+            const adjacency = {};
+            const addEdge = (u, v) => {
+                if (!adjacency[u]) adjacency[u] = [];
+                if (!adjacency[v]) adjacency[v] = [];
+                adjacency[u].push(v);
+                adjacency[v].push(u);
+            };
+            EDGES.forEach(([u, v]) => addEdge(u, v));
+            CAMPUS_CONNECTIONS.forEach(([u, v]) => addEdge(u, v));
+
+            const queue = [[startId]];
+            const visited = new Set();
+            visited.add(startId);
+
+            while (queue.length > 0) {
+                const path = queue.shift();
+                const node = path[path.length - 1];
+                if (node === endId) return path;
+                if (adjacency[node]) {
+                    for (const neighbor of adjacency[node]) {
+                        if (!visited.has(neighbor)) {
+                            visited.add(neighbor);
+                            queue.push([...path, neighbor]);
+                        }
+                    }
+                }
+            }
+            return null;
+        };
+
+        // --- COMPONENTS ---
+
+        const FloorMap = ({ floorId, buildingId, activePath, startNode, endNode, onNodeClick }) => {
+            const floorNodes = Object.entries(NODES).filter(([_, data]) => data.floor === floorId);
+            
+            const floorEdges = EDGES.filter(([u, v]) => {
+                const nodeU = NODES[u];
+                const nodeV = NODES[v];
+                return nodeU.floor === floorId && nodeV.floor === floorId;
+            });
+
+            const getPolylinePoints = () => {
+                if (!activePath || activePath.length < 2) return "";
+                let d = "";
+                for (let i = 0; i < activePath.length - 1; i++) {
+                    const u = activePath[i];
+                    const v = activePath[i+1];
+                    const nodeU = NODES[u];
+                    const nodeV = NODES[v];
+                    if (nodeU.floor === floorId && nodeV.floor === floorId) {
+                        d += `M ${nodeU.x} ${nodeU.y} L ${nodeV.x} ${nodeV.y} `;
+                    }
+                }
+                return d;
+            };
+
+            return (
+                <div className="relative w-full h-full bg-white rounded-xl overflow-hidden shadow-inner border border-slate-200">
+                    <div className="absolute inset-0 opacity-10" 
+                        style={{ backgroundImage: 'radial-gradient(#475569 1px, transparent 1px)', backgroundSize: '20px 20px' }}>
+                    </div>
+                    
+                    <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 text-slate-100 font-black text-6xl opacity-30 select-none pointer-events-none">
+                        {BUILDINGS.find(b => b.id === buildingId)?.short.toUpperCase()}
+                    </div>
+
+                    <svg viewBox="0 0 100 100" className="w-full h-full select-none">
+                        {floorEdges.map(([u, v], idx) => (
+                            <line key={idx} x1={NODES[u].x} y1={NODES[u].y} x2={NODES[v].x} y2={NODES[v].y}
+                                stroke="#cbd5e1" strokeWidth="6" strokeLinecap="round" />
+                        ))}
+                        
+                        <path d={getPolylinePoints()} stroke="#3b82f6" strokeWidth="4" strokeLinecap="round" 
+                            strokeDasharray="1 2" fill="none" className="animate-pulse" />
+
+                        {floorNodes.map(([id, data]) => {
+                            const isStart = id === startNode;
+                            const isEnd = id === endNode;
+                            const isPath = activePath?.includes(id);
+                            
+                            let fill = 'white';
+                            let stroke = '#94a3b8';
+                            if (isStart) { fill = '#22c55e'; stroke = '#166534'; }
+                            else if (isEnd) { fill = '#ef4444'; stroke = '#991b1b'; }
+                            else if (isPath) { fill = '#dbeafe'; stroke = '#60a5fa'; }
+                            else if (data.type === 'connector') { fill = '#f1f5f9'; stroke = '#64748b'; }
+
+                            // Make nodes interactive if they have a label, are connectors, OR are halls (to allow tapping anywhere)
+                            // We allow all nodes to be clickable to enable "Move Here" functionality anywhere on the graph
+                            return (
+                                <g key={id} onClick={() => onNodeClick(id)} className="cursor-pointer hover:opacity-80 transition-opacity">
+                                    <rect x={data.x - 10} y={data.y - 10} width="20" height="20" fill="transparent" />
+                                    <rect x={data.x - 6} y={data.y - 4} width="12" height="8" 
+                                        fill={fill} stroke={stroke}
+                                        strokeWidth={isPath || isStart || isEnd ? 1 : 0.5} rx="1" />
+                                    {data.type === 'connector' && (
+                                        <text x={data.x} y={data.y} fontSize="2.5" textAnchor="middle" alignmentBaseline="middle" fill="#64748b">⇄</text>
+                                    )}
+                                    {data.type !== 'connector' && data.label && (
+                                            <text x={data.x} y={data.y} fontSize="2.5" textAnchor="middle" alignmentBaseline="middle"
+                                            fill={isEnd || isStart ? 'white' : '#1e293b'} fontWeight="600" style={{pointerEvents: 'none'}}>
+                                            {data.type === 'transit' ? 'LIFT' : data.label.substring(0, 3)}
+                                        </text>
+                                    )}
+                                </g>
+                            );
+                        })}
+                         
+                        {floorNodes.map(([id, data]) => {
+                            if (id === startNode) return <circle key={`start-${id}`} cx={data.x} cy={data.y} r="2" fill="#22c55e" stroke="white" strokeWidth="0.5" className="pointer-events-none animate-pulse-fast" />;
+                            if (id === endNode) return <circle key={`end-${id}`} cx={data.x} cy={data.y} r="2" fill="#ef4444" stroke="white" strokeWidth="0.5" className="pointer-events-none" />;
+                            return null;
+                        })}
+                    </svg>
+
+                    {floorNodes.map(([id, data]) => data.label && (
+                        <div key={id} 
+                             onClick={(e) => { e.stopPropagation(); onNodeClick(id); }}
+                             className={`absolute transform -translate-x-1/2 -translate-y-1/2 text-[9px] font-bold whitespace-nowrap cursor-pointer z-10 hover:scale-105 transition-all bg-white/70 px-1 rounded backdrop-blur-[1px] border border-transparent hover:border-blue-200
+                             ${data.type === 'connector' ? 'text-slate-500 italic' : 'text-slate-700'}`}
+                             style={{ left: `${data.x}%`, top: `${data.y + 7}%` }}>
+                            {data.label}
+                        </div>
+                    ))}
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [currentTab, setCurrentTab] = useState('home');
+            
+            const [activeBuildingId, setActiveBuildingId] = useState('MAIN');
+            const [activeFloorId, setActiveFloorId] = useState('MAIN_L0');
+
+            const [startNode, setStartNode] = useState('MAIN_ENTRANCE');
+            const [endNode, setEndNode] = useState(null);
+            const [searchQuery, setSearchQuery] = useState('');
+            const [selectedNodeId, setSelectedNodeId] = useState(null);
+
+            const activePath = useMemo(() => findPath(startNode, endNode), [startNode, endNode]);
+
+            const handleBuildingChange = (bId) => {
+                setActiveBuildingId(bId);
+                const defaultFloor = FLOORS.find(f => f.buildingId === bId && f.level === 0);
+                if (defaultFloor) setActiveFloorId(defaultFloor.id);
+            };
+
+            const handleSelectDestination = (id) => {
+                setEndNode(id);
+                setCurrentTab('map');
+                setSearchQuery('');
+                setSelectedNodeId(null);
+                const destNode = NODES[id];
+                setActiveFloorId(destNode.floor);
+                const floorData = FLOORS.find(f => f.id === destNode.floor);
+                if (floorData) setActiveBuildingId(floorData.buildingId);
+            };
+
+            // Recenter Logic: Jump view to current Start Location
+            const handleRecenter = () => {
+                const startNodeData = NODES[startNode];
+                if (startNodeData) {
+                    setActiveFloorId(startNodeData.floor);
+                    const floorData = FLOORS.find(f => f.id === startNodeData.floor);
+                    if (floorData) setActiveBuildingId(floorData.buildingId);
+                }
+            };
+
+            // "Next Step" Simulation: Move startNode one step along the path
+            const handleNextStep = () => {
+                if (activePath && activePath.length > 1) {
+                    const nextNode = activePath[1];
+                    setStartNode(nextNode);
+                    // If next node is on different floor, follow it
+                    const nextNodeData = NODES[nextNode];
+                    if (nextNodeData.floor !== activeFloorId) {
+                        setActiveFloorId(nextNodeData.floor);
+                        const floorData = FLOORS.find(f => f.id === nextNodeData.floor);
+                        if (floorData) setActiveBuildingId(floorData.buildingId);
+                    }
+                }
+            };
+
+            const filteredLocations = Object.entries(NODES)
+                .filter(([_, data]) => data.label && data.type !== 'hall' && data.type !== 'connector')
+                .map(([id, data]) => ({ id, ...data }))
+                .filter(loc => loc.label.toLowerCase().includes(searchQuery.toLowerCase()));
+
+            const setLocationAsStart = () => {
+                setStartNode(selectedNodeId);
+                setSelectedNodeId(null);
+                // Don't clear endNode if we are just updating position
+            };
+
+            const setLocationAsEnd = () => {
+                setEndNode(selectedNodeId);
+                setSelectedNodeId(null);
+            };
+
+            const currentBuildingFloors = FLOORS.filter(f => f.buildingId === activeBuildingId);
+
+            return (
+                <div className="flex flex-col h-full bg-slate-50 relative">
+                    <div className="bg-blue-600 h-2 w-full shrink-0"></div>
+
+                    <div className="flex-1 overflow-y-auto scrollbar-hide pb-20">
+                        {currentTab === 'home' && (
+                            <div className="space-y-6">
+                                <div className="bg-blue-600 text-white p-6 rounded-b-3xl shadow-lg relative overflow-hidden">
+                                    <div className="relative z-10">
+                                        <h1 className="text-2xl font-bold mb-1">Welcome to</h1>
+                                        <h2 className="text-3xl font-extrabold mb-4">City General Hospital</h2>
+                                        <div onClick={() => setCurrentTab('search')} className="bg-white/20 backdrop-blur-md p-4 rounded-xl flex items-center space-x-3 cursor-pointer hover:bg-white/30 transition">
+                                            <Search className="w-5 h-5 text-blue-100" />
+                                            <span className="text-blue-50 font-medium">Find Ward or Clinic...</span>
+                                        </div>
+                                    </div>
+                                    <div className="absolute top-0 right-0 w-32 h-32 bg-white/10 rounded-full transform translate-x-8 -translate-y-8"></div>
+                                </div>
+                                <div className="px-6">
+                                    <h3 className="font-bold text-slate-800 mb-3">Campus Buildings</h3>
+                                    <div className="space-y-3">
+                                        {BUILDINGS.map(b => (
+                                            <div key={b.id} onClick={() => { setActiveBuildingId(b.id); handleBuildingChange(b.id); setCurrentTab('map'); }}
+                                                className="bg-white p-4 rounded-xl border border-slate-100 shadow-sm flex items-center justify-between cursor-pointer hover:border-blue-200">
+                                                <div className="flex items-center space-x-3">
+                                                    <div className={`w-2 h-10 rounded-full ${b.color}`}></div>
+                                                    <div>
+                                                        <p className="font-bold text-slate-700">{b.name}</p>
+                                                        <p className="text-xs text-slate-400">Tap to view map</p>
+                                                    </div>
+                                                </div>
+                                                <ChevronRight className="text-slate-300" />
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                                <div className="px-6 grid grid-cols-2 gap-4">
+                                    {CATEGORIES.map(cat => (
+                                        <button key={cat.id} onClick={() => { setSearchQuery(cat.name); setCurrentTab('search'); }}
+                                            className={`${cat.bg} p-4 rounded-xl flex flex-col items-center justify-center space-y-2 hover:shadow-md transition`}>
+                                            <cat.icon className={`w-8 h-8 ${cat.color}`} />
+                                            <span className="font-semibold text-slate-700 text-sm">{cat.name}</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {currentTab === 'search' && (
+                            <div className="flex flex-col h-full">
+                                <div className="p-4 bg-white shadow-sm sticky top-0 z-10">
+                                    <div className="relative">
+                                        <Search className="absolute left-3 top-3.5 w-5 h-5 text-slate-400" />
+                                        <input type="text" placeholder="Search departments..." value={searchQuery} onChange={(e) => setSearchQuery(e.target.value)}
+                                            className="w-full pl-10 pr-4 py-3 bg-slate-100 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500" autoFocus />
+                                        {searchQuery && <XIcon onClick={() => setSearchQuery('')} className="absolute right-3 top-3.5 w-5 h-5 text-slate-400 cursor-pointer" />}
+                                    </div>
+                                </div>
+                                <div className="p-4 space-y-2">
+                                    {filteredLocations.map(loc => {
+                                        const floor = FLOORS.find(f => f.id === loc.floor);
+                                        const building = BUILDINGS.find(b => b.id === floor?.buildingId);
+                                        return (
+                                            <button key={loc.id} onClick={() => handleSelectDestination(loc.id)}
+                                                className="w-full bg-white p-4 rounded-xl shadow-sm border border-slate-100 flex items-center justify-between hover:bg-blue-50 transition text-left">
+                                                <div className="flex items-center space-x-3">
+                                                    <div className={`p-2 rounded-lg ${loc.type === 'poi' ? 'bg-blue-100 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>
+                                                        {loc.category === 'emergency' ? <Stethoscope size={18} /> : 
+                                                         loc.category === 'ward' ? <Bed size={18} /> : <MapIcon size={18} />}
+                                                    </div>
+                                                    <div>
+                                                        <p className="font-bold text-slate-800">{loc.label}</p>
+                                                        <p className="text-xs text-slate-500">{building?.short} • {floor?.short}</p>
+                                                    </div>
+                                                </div>
+                                                <ChevronRight className="text-slate-300" />
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {currentTab === 'map' && (
+                            <div className="h-full flex flex-col relative">
+                                <div className="bg-white p-3 shadow-sm z-10 space-y-2">
+                                    <div className="flex space-x-1 overflow-x-auto scrollbar-hide pb-1">
+                                        {BUILDINGS.map(b => (
+                                            <button key={b.id} onClick={() => handleBuildingChange(b.id)}
+                                                className={`px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition border ${activeBuildingId === b.id ? 'bg-slate-800 text-white border-slate-800' : 'bg-white text-slate-600 border-slate-200'}`}>
+                                                {b.name}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <div className="flex space-x-2 items-center">
+                                        <span className="text-xs font-bold text-slate-400 uppercase">Floor</span>
+                                        <div className="flex space-x-1">
+                                            {currentBuildingFloors.map(f => (
+                                                <button key={f.id} onClick={() => setActiveFloorId(f.id)}
+                                                    className={`w-8 h-8 rounded-full text-xs font-bold flex items-center justify-center transition ${activeFloorId === f.id ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-100 text-slate-600'}`}>
+                                                    {f.level}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                {endNode && (
+                                    <div className="bg-blue-600 text-white p-3 flex justify-between items-center shadow-md">
+                                        <div className="flex items-center space-x-2 text-sm">
+                                            <Navigation size={16} />
+                                            <span>To: <strong>{NODES[endNode].label}</strong></span>
+                                        </div>
+                                        <button onClick={() => { setEndNode(null); setSelectedNodeId(null); }} className="text-xs bg-blue-700 px-2 py-1 rounded">End Nav</button>
+                                    </div>
+                                )}
+
+                                <div className="flex-1 p-4 bg-slate-100 relative overflow-hidden">
+                                    <FloorMap 
+                                        floorId={activeFloorId} 
+                                        buildingId={activeBuildingId}
+                                        activePath={activePath} 
+                                        startNode={startNode} 
+                                        endNode={endNode}
+                                        onNodeClick={setSelectedNodeId}
+                                    />
+
+                                    {/* Navigation Controls Overlay */}
+                                    <div className="absolute bottom-6 right-6 flex flex-col space-y-3">
+                                        {/* Recenter Button */}
+                                        <button onClick={handleRecenter} className="bg-white p-3 rounded-full shadow-lg border border-slate-200 text-slate-700 hover:text-blue-600 active:scale-95 transition">
+                                            <Target size={24} />
+                                        </button>
+                                        
+                                        {/* "Walk" / Next Step Button (Only in Nav) */}
+                                        {endNode && activePath && activePath.length > 1 && (
+                                            <button onClick={handleNextStep} className="bg-green-500 p-3 rounded-full shadow-lg border border-green-600 text-white active:scale-95 transition animate-pulse-fast">
+                                                <Footprints size={24} />
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {selectedNodeId && (
+                                    <div className="absolute bottom-4 left-4 right-4 bg-white p-4 rounded-xl shadow-2xl border border-slate-200 z-20 animate-slideUp">
+                                        <div className="flex justify-between items-start mb-3">
+                                            <div>
+                                                <h3 className="font-bold text-lg text-slate-800">{NODES[selectedNodeId].label || 'Corridor / Node'}</h3>
+                                                {NODES[selectedNodeId].type === 'connector' && <p className="text-xs text-orange-600 font-medium">Walkway between buildings</p>}
+                                            </div>
+                                            <button onClick={() => setSelectedNodeId(null)} className="p-1 hover:bg-slate-100 rounded-full"><XIcon className="w-5 h-5 text-slate-400" /></button>
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-3">
+                                            <button onClick={setLocationAsStart} 
+                                                className={`py-3 px-3 rounded-xl text-sm font-bold flex items-center justify-center space-x-2 transition shadow-sm border ${startNode === selectedNodeId ? 'bg-green-100 text-green-700 border-green-200' : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200'}`}>
+                                                <MapPin size={18} />
+                                                <span>{endNode ? 'Update: I am here' : 'Start Here'}</span>
+                                            </button>
+                                            <button onClick={setLocationAsEnd} 
+                                                className="py-3 px-3 bg-blue-600 text-white rounded-xl text-sm font-bold flex items-center justify-center space-x-2 hover:bg-blue-700 transition shadow-lg shadow-blue-200">
+                                                <Navigation size={18} />
+                                                <span>Navigate Here</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {currentTab === 'info' && (
+                            <div className="p-6 space-y-4">
+                                <h2 className="text-2xl font-bold text-slate-800">Hospital Info</h2>
+                                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+                                    <h3 className="font-bold mb-2">Visiting Hours</h3>
+                                    <p className="text-sm text-slate-600 mb-2">General Wards: 2pm - 8pm</p>
+                                    <p className="text-sm text-slate-600">Maternity: 10am - 9pm (Partners anytime)</p>
+                                </div>
+                                <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-100">
+                                    <h3 className="font-bold mb-2">Parking</h3>
+                                    <p className="text-sm text-slate-600">Main Car Park is located behind the North Block. Payment required upon exit.</p>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="bg-white border-t border-slate-200 px-6 py-2 flex justify-between items-center z-30 absolute bottom-0 w-full h-16">
+                        <button onClick={() => setCurrentTab('home')} className={`flex flex-col items-center space-y-1 w-16 ${currentTab === 'home' ? 'text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
+                            <Menu size={24} strokeWidth={currentTab === 'home' ? 2.5 : 2} />
+                            <span className="text-[10px] font-medium">Home</span>
+                        </button>
+                        
+                        <button onClick={() => setCurrentTab('search')} className={`flex flex-col items-center space-y-1 w-16 ${currentTab === 'search' ? 'text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
+                            <Search size={24} strokeWidth={currentTab === 'search' ? 2.5 : 2} />
+                            <span className="text-[10px] font-medium">Search</span>
+                        </button>
+
+                        <button onClick={() => setCurrentTab('map')} className={`flex flex-col items-center space-y-1 w-16 ${currentTab === 'map' ? 'text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
+                            <MapIcon size={24} strokeWidth={currentTab === 'map' ? 2.5 : 2} />
+                            <span className="text-[10px] font-medium">Map</span>
+                        </button>
+
+                        <button onClick={() => setCurrentTab('info')} className={`flex flex-col items-center space-y-1 w-16 ${currentTab === 'info' ? 'text-blue-600' : 'text-slate-400 hover:text-slate-600'}`}>
+                            <Info size={24} strokeWidth={currentTab === 'info' ? 2.5 : 2} />
+                            <span className="text-[10px] font-medium">Info</span>
+                        </button>
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
